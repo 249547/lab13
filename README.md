@@ -63,22 +63,19 @@ docker compose logs -f app
 
 The store is available at `http://localhost:3000`. PostgreSQL data is kept in the `postgres_data` named volume; `docker compose down` does not remove it. Back up this volume/database regularly. The application container runs as the non-root `node` user.
 
-## CI/CD deployment
+## Docker image publishing
 
-`.github/workflows/deploy.yml` runs `npm ci`, the production build, and a Docker image build for pull requests to `main`. Merges/pushes to `main` publish an immutable commit-tagged image and `latest` to GitHub Container Registry (GHCR), then deploy the commit-tagged image to a Linux host over SSH using Docker Compose.
+`.github/workflows/docker-image.yml` builds the Docker image for pull requests to `main`. On pushes to `main`, it publishes the image to GitHub Container Registry (GHCR) with both the commit SHA and `latest` tags, using the built-in `GITHUB_TOKEN`.
 
-To enable deployment:
+The published image is `ghcr.io/<owner>/lab13`. To run it, configure the required database and production secrets as described above, then use Docker Compose:
 
-1. Prepare a Linux host with Docker Engine and the Docker Compose plugin. Create the deployment directory and a `.env` file there with `DB_PASSWORD`, `SESSION_SECRET`, and `API_DEMO_TOKEN` set to non-default strong secrets. Optionally set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The production application requires non-demo session/API secrets.
-2. Ensure the deployment SSH account can run Docker and write the deployment directory. Set the following repository Actions secrets:
-   - `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (for example `/opt/nook-store`)
-   - `DEPLOY_SSH_KEY` (private key for the deployment account)
-   - `DEPLOY_KNOWN_HOSTS` (verified host-key line for the SSH server)
-   - `GHCR_USER` and `GHCR_READ_TOKEN` (a GitHub identity and token with `read:packages` access to the published image)
-3. If the repository's GHCR package is private, grant the token access to that package. The workflow publishes using the repository-scoped `GITHUB_TOKEN`.
-4. Push or merge to `main`. The deploy job copies `compose.yaml`, pulls the image for that commit, and recreates the application while retaining the PostgreSQL volume.
+```bash
+docker login ghcr.io
+$env:APP_IMAGE = "ghcr.io/<owner>/lab13:latest"
+docker compose up -d
+```
 
-Configure the GitHub `production` environment to require reviewer approval if deployments should be gated. The running app currently uses Express's in-memory session store, so sessions are lost on app restart; run a persistent session store before scaling to multiple app replicas. The lab JSON API's role-header authentication is also not suitable for a public production API.
+Publishing the image does not create a publicly running website; a Docker host or container platform is still needed to run it. GHCR packages are private by default; change the package visibility in GitHub if it needs to be pulled without authentication.
 
 ## Configuration
 

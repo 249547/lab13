@@ -1,8 +1,9 @@
-import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { AdminModule } from './admin/admin.module.js';
 import { ApiModule } from './api/api.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -20,17 +21,31 @@ import { ProductsModule } from './products/products.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { UsersModule } from './users/users.module.js';
 
-const dbPath = process.env.DB_PATH ?? join(process.cwd(), 'data', 'store.db');
-mkdirSync(dirname(dbPath), { recursive: true });
-
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      type: 'better-sqlite3',
-      database: dbPath,
-      autoLoadEntities: true,
-      // Creates and updates tables automatically. Switch to migrations before production use.
-      synchronize: true,
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({
+        type: 'postgres',
+        ...(process.env.DATABASE_URL
+          ? { url: process.env.DATABASE_URL }
+          : {
+              host: process.env.DB_HOST ?? 'localhost',
+              port: Number(process.env.DB_PORT ?? 5432),
+              username: process.env.DB_USER ?? 'postgres',
+              password: process.env.DB_PASSWORD ?? '',
+              database: process.env.DB_NAME ?? 'ecommerce',
+            }),
+        autoLoadEntities: true,
+        synchronize: false,
+      }),
+      dataSourceFactory: async (options) => {
+        if (!options) throw new Error('PostgreSQL connection options were not provided.');
+        const dataSource = new DataSource(options);
+        await dataSource.initialize();
+        const schema = await readFile(join(import.meta.dirname, 'database', 'schema.sql'), 'utf8');
+        await dataSource.query(schema);
+        return dataSource;
+      },
     }),
     UsersModule,
     AuthModule,

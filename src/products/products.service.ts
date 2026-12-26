@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcryptjs';
 import { Repository } from 'typeorm';
@@ -83,6 +83,26 @@ export class ProductsService implements OnModuleInit {
         color: dto.color,
       }),
     );
+  }
+
+  async update(id: number, dto: Partial<CreateProductDto>) {
+    const product = await this.products.findOne({ where: { id } });
+    if (!product) throw new NotFoundException('Product not found.');
+
+    if (dto.name !== undefined) product.name = dto.name;
+    if (dto.description !== undefined) product.description = dto.description;
+    if (dto.price !== undefined) product.priceCents = Math.round(dto.price * 100);
+    if (dto.category !== undefined) product.category = dto.category;
+    if (dto.stock !== undefined) product.stock = dto.stock;
+    if (dto.emoji !== undefined) product.emoji = dto.emoji;
+    if (dto.color !== undefined) product.color = dto.color;
+
+    return this.products.save(product);
+  }
+
+  async delete(id: number): Promise<void> {
+    const result = await this.products.delete(id);
+    if (!result.affected) throw new NotFoundException('Product not found.');
   }
 
   async findAll(filters: { q?: string; category?: string; sort?: SortKey }): Promise<ProductWithRating[]> {

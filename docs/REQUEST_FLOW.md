@@ -9,13 +9,13 @@ Every request to the store passes through the same stages, in this order:
  1. MIDDLEWARE            RequestContextMiddleware, LocalsMiddleware
         |
         v
- 2. GUARDS                CsrfGuard (global) -> RolesGuard (global) -> AuthGuard (controller)
+ 2. GUARDS                CsrfGuard (global) -> RolesGuard (global) -> AuthGuard / ApiAuthGuard (controller)
         |                   deny  ----------------------------------+
         v                                                           |
- 3. INTERCEPTORS (before) LoggingInterceptor (global) -> TransformInterceptor (controller)
+ 3. INTERCEPTORS (before) LoggingInterceptor (global) -> TransformInterceptor / RequestTimingInterceptor (API)
         |                                                           |
         v                                                           |
- 4. PIPES                 TrimStringsPipe -> ValidationPipe (global) -> SortKeyPipe / ParseIntPipe (parameter)
+ 4. PIPES                 TrimStringsPipe -> ValidationPipe (global) -> SortKeyPipe / ParsePositiveIntPipe / ParseIntPipe
         |                   invalid ---------------------------------+
         v                                                           |
  5. CONTROLLER            the route handler                         |
@@ -45,14 +45,17 @@ Within one stage, Nest runs the **global** parts first, then **controller** leve
 | 1 | Middleware | `src/common/request-context.middleware.ts` | Gives the request an id (`X-Request-Id` header) and starts the trace |
 | 1 | Middleware | `src/common/locals.middleware.ts` | Loads the logged-in user, cart count, flash messages and CSRF token for the templates |
 | 2 | Guard | `src/common/csrf.guard.ts` (global) | Blocks form posts without the session's CSRF token |
-| 2 | Guard | `src/common/roles.guard.ts` (global) | Authorization by role. Reads `@Roles()` from `src/common/roles.decorator.ts` |
+| 2 | Guard | `src/common/roles.guard.ts` (global) | Store-page authorization by role. Reads `@Roles()` |
 | 2 | Guard | `src/common/auth.guard.ts` (controller) | Authentication: only logged-in users reach cart, checkout, reviews, orders and admin |
+| 2 | Guard | `src/common/api-auth.guard.ts` (API controller) | Checks `Authorization: Bearer ...` and `x-user-role` for `/api` routes |
 | 3, 7 | Interceptor | `src/common/logging.interceptor.ts` (global) | Logs before the handler and the time taken after it |
 | 3, 7 | Interceptor | `src/common/transform.interceptor.ts` (API controller) | Wraps JSON results in `{ success, data, meta }` |
+| 3, 7 | Interceptor | `src/common/request-timing.interceptor.ts` (API controller) | Adds the `X-Response-Time` response header |
 | 4 | Pipe | `src/common/trim-strings.pipe.ts` (global, custom) | Trims spaces from text fields (not passwords) |
 | 4 | Pipe | `src/common/traced-validation.pipe.ts` (global) | Nest's `ValidationPipe`: checks bodies against the DTO classes and drops unknown fields |
 | 4 | Pipe | `src/common/sort-key.pipe.ts` (parameter, custom) | Turns `?sort=` into a known value, with a safe fallback |
-| 4 | Pipe | `ParseIntPipe` (parameter, built in) | Turns `:id` into a number, or answers 400 |
+| 4 | Pipe | `src/common/parse-positive-int.pipe.ts` | Parses route IDs and rejects zero, negative, or non-integer IDs |
+| 4 | Pipe | `ParseIntPipe` (parameter, built in) | Parses page-controller IDs |
 | 4 | DTOs | `src/cart/dto`, `src/reviews/dto`, `src/products/dto` | The rules `ValidationPipe` checks (`class-validator` decorators) |
 | 5 | Controller | `src/*/*.controller.ts` | Receive the request, call services, render or redirect |
 | 5 | Decorator | `src/common/roles.decorator.ts` | `@Roles('admin')` and `@CurrentUserId()` |
@@ -61,6 +64,10 @@ Within one stage, Nest runs the **global** parts first, then **controller** leve
 | 8 | Filter | `src/common/view-exception.filter.ts` (global) | Login redirect, "back to the form" for bad input, error pages |
 
 Stages are wired together in `src/app.module.ts` (`configure()` for middleware, `APP_GUARD`, `APP_INTERCEPTOR`, `APP_PIPE`, `APP_FILTER` for the global ones). Controller-level parts use `@UseGuards`, `@UseInterceptors`, `@UseFilters` on the controller class.
+
+The global CSRF guard skips `/api` because those routes authenticate with the bearer token. The API guard checks the role against `@ApiRoles()` metadata; page routes continue using session authentication and `@Roles()`. `/api` cart, order, and review data belongs to one internal demo customer, as this lab API does not include per-customer tokens.
+
+PostgreSQL tables are initialized from `src/database/schema.sql` before module seeding. Configure the database with `DATABASE_URL` or the individual `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` variables.
 
 ## Watch it happen
 

@@ -6,6 +6,7 @@ import { Review } from './review.entity.js';
 
 export interface ReviewView {
   id: number;
+  productId: number;
   rating: number;
   comment: string;
   authorName: string;
@@ -32,13 +33,15 @@ export class ReviewsService {
       order: { createdAt: 'DESC', id: 'DESC' },
     });
     // Only the reviewer's name is exposed, never their email.
-    return rows.map((r) => ({
-      id: r.id,
-      rating: r.rating,
-      comment: r.comment,
-      authorName: r.user?.name ?? 'Customer',
-      createdAt: r.createdAt,
-    }));
+    return rows.map((r) => this.toView(r));
+  }
+
+  async all(): Promise<ReviewView[]> {
+    const rows = await this.reviews.find({
+      relations: { user: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    return rows.map((r) => this.toView(r));
   }
 
   /** Creates a review, or replaces the visitor's earlier review of the same product. */
@@ -68,5 +71,16 @@ export class ReviewsService {
     }
     await this.reviews.save(this.reviews.create({ productId, userId, rating, comment }));
     return { ok: true, updated: false };
+  }
+
+  private toView(review: Review): ReviewView {
+    return {
+      id: review.id,
+      productId: review.productId,
+      rating: review.rating,
+      comment: review.comment,
+      authorName: review.user?.name ?? 'Customer',
+      createdAt: review.createdAt,
+    };
   }
 }

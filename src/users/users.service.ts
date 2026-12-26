@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcryptjs';
@@ -7,6 +8,7 @@ import { User } from './user.entity.js';
 @Injectable()
 export class UsersService implements OnModuleInit {
   private readonly logger = new Logger(UsersService.name);
+  private apiCustomerIdPromise?: Promise<number>;
 
   constructor(@InjectRepository(User) private readonly repo: Repository<User>) {}
 
@@ -27,6 +29,27 @@ export class UsersService implements OnModuleInit {
       this.repo.create({ name: 'Store Admin', email, passwordHash: await bcrypt.hash(password, 10), role: 'admin' }),
     );
     this.logger.log(`Admin account created: ${email}`);
+  }
+
+  apiCustomerId(): Promise<number> {
+    this.apiCustomerIdPromise ??= this.ensureApiCustomer();
+    return this.apiCustomerIdPromise;
+  }
+
+  private async ensureApiCustomer(): Promise<number> {
+    const email = 'api-customer@seed.invalid';
+    const existing = await this.findByEmail(email);
+    if (existing) return existing.id;
+
+    const user = await this.repo.save(
+      this.repo.create({
+        name: 'Demo API Customer',
+        email,
+        passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10),
+        role: 'customer',
+      }),
+    );
+    return user.id;
   }
 
   findById(id: number) {

@@ -115,4 +115,12 @@ export class OrdersService {
   findForUser(id: number, userId: number) {
     return this.orders.findOne({ where: { id, userId }, relations: { items: true } });
   }
+
+  findAllForUser(userId: number) {
+    return this.orders.find({
+      where: { userId },
+      relations: { items: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+  }
 }

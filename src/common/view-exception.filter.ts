@@ -40,6 +40,15 @@ export class ViewExceptionFilter implements ExceptionFilter {
     const status = exception instanceof HttpException ? exception.getStatus() : 500;
     trace('FILTER', `ViewExceptionFilter (global): caught ${exception instanceof Error ? exception.constructor.name : 'error'} (${status})`);
 
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      if (status >= 500) this.logger.error(exception);
+      return res.status(status).json({
+        success: false,
+        error: { status, message: messageOf(exception, status) },
+        meta: { path: req.originalUrl, timestamp: new Date().toISOString() },
+      });
+    }
+
     // Not logged in: remember where they were going, then ask them to log in.
     if (status === 401) {
       const target = req.method === 'GET' ? req.originalUrl : (previousPage(req) ?? '/');

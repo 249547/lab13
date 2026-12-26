@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import session from 'express-session';
@@ -21,6 +22,10 @@ async function bootstrap() {
   const secret = process.env.SESSION_SECRET ?? 'dev-only-secret-change-me';
   if (process.env.NODE_ENV === 'production' && secret === 'dev-only-secret-change-me') {
     throw new Error('Set SESSION_SECRET before running in production.');
+  }
+  const apiToken = process.env.API_DEMO_TOKEN ?? 'demo-token';
+  if (process.env.NODE_ENV === 'production' && (!apiToken || apiToken === 'demo-token')) {
+    throw new Error('Set a non-demo API_DEMO_TOKEN before running in production.');
   }
 
   // The default MemoryStore is fine for development; use a persistent store in production.

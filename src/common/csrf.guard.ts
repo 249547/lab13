@@ -11,6 +11,10 @@ import { trace } from './flow-trace.js';
 export class CsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      trace('GUARD', 'CsrfGuard (global): bearer-authenticated API request, allowed');
+      return true;
+    }
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       trace('GUARD', `CsrfGuard (global): ${req.method} is read-only, allowed`);
       return true;
